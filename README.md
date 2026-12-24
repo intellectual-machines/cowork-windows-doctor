@@ -2,7 +2,7 @@
 
 One double-click tells you why Claude Cowork won't start on a Windows PC, and what to change.
 
-Built from a real setup: a new desktop where Cowork could not run commands, OneDrive opened and closed by itself, and the PC slept through scheduled tasks. Every check below caught something real on that machine or appears in public Cowork issue reports.
+Built from a real setup, December 2026: a new desktop where Cowork could not run commands and OneDrive opened and closed by itself. Two Windows settings were behind it: Virtual Machine Platform was off, and a policy blocked OneDrive. The other checks cover settings that can cause the same trouble; they did not fail on that PC.
 
 ## Use
 
@@ -25,10 +25,10 @@ To apply fixes, run PowerShell as administrator in this folder:
 |---|---|---|
 | Windows | Version and build | Cowork needs Windows 10 build 19041 or later |
 | Virtualisation | Firmware virtualisation (SVM / VT-x), hypervisor running | The workspace is a VM |
-| Windows features | Virtual Machine Platform, Hypervisor Platform, hypervisor launch type | Off by default on some installs; often switched off by "debloat" scripts |
-| Policy | OneDrive block (`DisableFileSyncNGSC`), Microsoft-account block, sign-in services | OneDrive starts and quits at once; sign-in drops with 0x8004def4 |
+| Windows features | Virtual Machine Platform, Hypervisor Platform, hypervisor launch type | The workspace needs Virtual Machine Platform. It was off on the PC this was built on |
+| Policy | OneDrive block (`DisableFileSyncNGSC`), Microsoft-account block, sign-in services | With the block set, OneDrive starts and quits at once. Disabled sign-in services can stop a Microsoft account from working |
 | Resources | Free space on the system drive, memory | First run downloads about 10 GB; the VM uses up to 4 GB of memory |
-| Claude app | Installed, size of workspace disk files | Spot a workspace disk close to its 10 GB cap |
+| Claude app | Installed, size of workspace disk files | Spot a workspace disk close to its limit, 10 GB by default |
 | Unattended | Sleep, automatic sign-in after updates, Claude at startup, pending restart | Scheduled tasks need the PC awake and signed in |
 
 ## What Fix.ps1 can change
@@ -36,7 +36,7 @@ To apply fixes, run PowerShell as administrator in this folder:
 | Switch | Change |
 |---|---|
 | `-EnableVmFeatures` | Turns on Virtual Machine Platform and Hypervisor Platform (restart needed) |
-| `-UnblockOneDrive` | Removes `DisableFileSyncNGSC=1` |
+| `-UnblockOneDrive` | Removes `DisableFileSyncNGSC` |
 | `-RestoreSignInServices` | Sets `wlidsvc` and `TokenBroker` from Disabled to Manual |
 | `-NoSleep` | Never sleep when plugged in |
 | `-All` | All of the above |
@@ -45,7 +45,12 @@ Nothing else. Every change is printed and written to `fix-log.txt`.
 
 ## Tested on
 
-Windows 11 Pro build 26300 (Ryzen 9 9950X desktop), run as administrator: 16 checks passed, 0 blockers. Before its fixes the same PC had 2 blockers (Virtual Machine Platform off, OneDrive blocked by policy) and a 15-minute sleep timer.
+| Where | What |
+|---|---|
+| One PC: Windows 11 Pro build 26300, Ryzen 9 9950X, 24 Dec 2026 | `Doctor.ps1` 0.1.0, as administrator: 15 passed, 1 warning, 0 blockers |
+| GitHub's Windows Server 2022 and 2025 machines, on every push | `Doctor.ps1` and each switch of `Fix.ps1`, with the faults planted first. See `.github/workflows/windows.yml` |
+
+`Fix.ps1` has not been run on a home PC. The two settings on the PC above were fixed with separate one-off scripts.
 
 ## Not affiliated
 

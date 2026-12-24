@@ -1,0 +1,57 @@
+name: windows
+on: [push, pull_request]
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: powershell } }   # Windows PowerShell 5.1, what a double-click uses
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Doctor runs and writes a clean report
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\Doctor.ps1 -NoPause -Json "$PWD\r.json"
+          if ($LASTEXITCODE -notin 0,1) { throw "exit $LASTEXITCODE" }
+          $b = [IO.File]::ReadAllBytes("$PWD\r.json")
+          if ($b[0] -ne 123) { throw "report does not start with {, first byte $($b[0])" }
+          $r = Get-Content r.json -Raw | ConvertFrom-Json
+          if ($r.results.Count -lt 14) { throw "only $($r.results.Count) results" }
+          foreach ($c in 'Version','Memory','VirtualMachinePlatform','OneDrive allowed','Sleep when plugged in') {
+            if ($c -notin $r.results.Check) { throw "check missing: $c" } }
+          exit 0
+
+      - name: Doctor sees a OneDrive block, Fix removes it, WhatIf changes nothing
+        run: |
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
+          function Verdict {
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\Doctor.ps1 -NoPause -Json "$PWD\r.json" | Out-Null
+            ((Get-Content r.json -Raw | ConvertFrom-Json).results | Where-Object Check -eq 'OneDrive allowed').Status }
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k -Name DisableFileSyncNGSC -Value 1 -PropertyType DWord -Force | Out-Null
+          if ((Verdict) -ne 'FAIL') { throw 'block not seen' }
+          .\Fix.ps1 -UnblockOneDrive -WhatIf
+          if ((Verdict) -ne 'FAIL') { throw 'WhatIf changed the registry' }
+          .\Fix.ps1 -UnblockOneDrive
+          if ((Verdict) -ne 'PASS') { throw 'block still there' }
+          exit 0
+
+      - name: Fix sets sleep and services
+        run: |
+          powercfg /change standby-timeout-ac 15
+          Set-Service wlidsvc -StartupType Disabled
+          .\Fix.ps1 -NoSleep -RestoreSignInServices
+          if ((Get-Service wlidsvc).StartType -ne 'Manual') { throw 'wlidsvc not restored' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\Doctor.ps1 -NoPause -Json "$PWD\r.json"
+          $s = ((Get-Content r.json -Raw | ConvertFrom-Json).results | Where-Object Check -eq 'Sleep when plugged in').Status
+          if ($s -ne 'PASS') { throw "sleep check: $s" }
+          exit 0
+
+      - name: Fix turns on the VM feature
+        run: |
+          .\Fix.ps1 -EnableVmFeatures
+          $s = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State
+          "VirtualMachinePlatform: $s"
+          if ("$s" -notin 'Enabled','EnablePending') { throw "state $s" }
+          exit 0
