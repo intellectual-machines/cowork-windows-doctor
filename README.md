@@ -37,11 +37,11 @@ To apply fixes, run PowerShell as administrator in this folder:
 |---|---|
 | `-EnableVmFeatures` | Turns on Virtual Machine Platform and Hypervisor Platform (restart needed) |
 | `-UnblockOneDrive` | Removes `DisableFileSyncNGSC` |
-| `-RestoreSignInServices` | Sets `wlidsvc` and `TokenBroker` from Disabled to Manual |
+| `-RestoreSignInServices` | Sets `wlidsvc` and `TokenBroker` from Disabled to Manual. Does not start them |
 | `-NoSleep` | Never sleep when plugged in |
 | `-All` | All of the above |
 
-Nothing else. Every change is printed and written to `fix-log.txt`.
+Nothing else. Every change is printed and written to `fix-log.txt`. A change that fails is written there as FAILED, and the script ends with exit code 1.
 
 ## Tested on
 
