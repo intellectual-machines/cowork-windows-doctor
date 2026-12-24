@@ -40,12 +40,34 @@ jobs:
       - name: Fix sets sleep and services
         run: |
           powercfg /change standby-timeout-ac 15
+          Stop-Service wlidsvc -Force
           Set-Service wlidsvc -StartupType Disabled
           .\Fix.ps1 -NoSleep -RestoreSignInServices
-          if ((Get-Service wlidsvc).StartType -ne 'Manual') { throw 'wlidsvc not restored' }
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+          $w = Get-Service wlidsvc
+          if ($w.StartType -ne 'Manual') { throw 'wlidsvc not restored' }
+          if ($w.Status -ne 'Stopped') { throw "Fix started wlidsvc: $($w.Status)" }
           powershell -NoProfile -ExecutionPolicy Bypass -File .\Doctor.ps1 -NoPause -Json "$PWD\r.json"
           $s = ((Get-Content r.json -Raw | ConvertFrom-Json).results | Where-Object Check -eq 'Sleep when plugged in').Status
           if ($s -ne 'PASS') { throw "sleep check: $s" }
+          exit 0
+
+      - name: Fix says so when a change fails
+        if: always()
+        run: |
+          function Expect-Failure($name) {
+            if ($LASTEXITCODE -ne 1) { throw "$name failed, but Fix exited $LASTEXITCODE" }
+            $t = Get-Content f.txt -Raw; Remove-Item f.txt
+            if ($t -notmatch 'FAILED') { throw "$name failure not logged: $t" }
+            if ($t -match 'never|Disabled -> Manual') { throw "$name failure logged as done: $t" } }
+          function powercfg { cmd /c exit 1 }
+          .\Fix.ps1 -NoSleep -Log "$PWD\f.txt"
+          Expect-Failure 'powercfg'
+          Remove-Item function:powercfg
+          Set-Service wlidsvc -StartupType Disabled
+          function Set-Service { [CmdletBinding()] param($Name, $StartupType) Write-Error 'planted failure' }
+          .\Fix.ps1 -RestoreSignInServices -Log "$PWD\f.txt"
+          Expect-Failure 'Set-Service'
           exit 0
 
       - name: Fix turns on the VM feature
